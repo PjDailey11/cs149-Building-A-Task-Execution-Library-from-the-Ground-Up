@@ -6,6 +6,7 @@
 #include <thread>
 #include <atomic>
 #include <set>
+#include <vector>
 
 #include "CycleTimer.h"
 #include "itasksys.h"
@@ -1402,4 +1403,108 @@ TestResults strictGraphDepsMedium(ITaskSystem* t) {
 
 TestResults strictGraphDepsLarge(ITaskSystem* t) {
     return strictGraphDepsTestBase(t,1000,20000,0);
+}
+
+/*
+ * ==================================================================
+ *   Uneven fan-in test
+ *
+ *   Many independent source launches of very different sizes feed one
+ *   sink launch. Source k has k + 1 tasks and each of its tasks does
+ *   work proportional to k + 1, so the sources finish far apart. The
+ *   sink sums every source value. If any sink task starts before every
+ *   source has finished, it reads a zero and the sum is wrong.
+ * ==================================================================
+ */
+class UnevenSourceTask : public IRunnable {
+    public:
+        UnevenSourceTask(int* values, int work) : values_(values), work_(work) {}
+
+        void runTask(int task_id, int num_total_tasks) {
+            volatile int spin = 0;
+            for (int i = 0; i < work_ * 2000; i++) {
+                spin = spin + 1;
+            }
+            values_[task_id] = task_id + 1;
+        }
+
+    private:
+        int* values_;
+        int work_;
+};
+
+class FanInSinkTask : public IRunnable {
+    public:
+        FanInSinkTask(const std::vector<std::vector<int> >& values, long* sums)
+            : values_(values), sums_(sums) {}
+
+        void runTask(int task_id, int num_total_tasks) {
+            long sum = 0;
+            for (const std::vector<int>& source : values_) {
+                for (int value : source) {
+                    sum += value;
+                }
+            }
+            sums_[task_id] = sum;
+        }
+
+    private:
+        const std::vector<std::vector<int> >& values_;
+        long* sums_;
+};
+
+TestResults unevenFanInTest(ITaskSystem* t, bool do_async) {
+    const int num_sources = 48;
+    const int num_sink_tasks = 16;
+
+    std::vector<std::vector<int> > values(num_sources);
+    std::vector<UnevenSourceTask> sources;
+    long expected = 0;
+    sources.reserve(num_sources);
+    for (int k = 0; k < num_sources; k++) {
+        values[k].assign(k + 1, 0);
+        sources.emplace_back(values[k].data(), k + 1);
+        expected += static_cast<long>(k + 1) * (k + 2) / 2;
+    }
+    std::vector<long> sums(num_sink_tasks, 0);
+    FanInSinkTask sink(values, sums.data());
+
+    double start_time = CycleTimer::currentSeconds();
+    if (do_async) {
+        std::vector<TaskID> source_ids;
+        // Largest first, so the slowest sources are still running while the
+        // small ones complete.
+        for (int k = num_sources - 1; k >= 0; k--) {
+            source_ids.push_back(
+                t->runAsyncWithDeps(&sources[k], k + 1, std::vector<TaskID>()));
+        }
+        t->runAsyncWithDeps(&sink, num_sink_tasks, source_ids);
+        t->sync();
+    } else {
+        for (int k = num_sources - 1; k >= 0; k--) {
+            t->run(&sources[k], k + 1);
+        }
+        t->run(&sink, num_sink_tasks);
+    }
+    double end_time = CycleTimer::currentSeconds();
+
+    TestResults results;
+    results.passed = true;
+    for (int i = 0; i < num_sink_tasks; i++) {
+        if (sums[i] != expected) {
+            printf("sink task %d: %ld expected=%ld\n", i, sums[i], expected);
+            results.passed = false;
+            break;
+        }
+    }
+    results.time = end_time - start_time;
+    return results;
+}
+
+TestResults unevenFanInSyncTest(ITaskSystem* t) {
+    return unevenFanInTest(t, false);
+}
+
+TestResults unevenFanInAsyncTest(ITaskSystem* t) {
+    return unevenFanInTest(t, true);
 }
