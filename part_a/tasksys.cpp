@@ -179,36 +179,62 @@ const char* TaskSystemParallelThreadPoolSleeping::name() {
     return "Parallel + Thread Pool + Sleep";
 }
 
-TaskSystemParallelThreadPoolSleeping::TaskSystemParallelThreadPoolSleeping(int num_threads): ITaskSystem(num_threads) {
-    //
-    // TODO: CS149 student implementations may decide to perform setup
-    // operations (such as thread pool construction) here.
-    // Implementations are free to add new class member variables
-    // (requiring changes to tasksys.h).
-    //
+TaskSystemParallelThreadPoolSleeping::TaskSystemParallelThreadPoolSleeping(int num_threads)
+    : ITaskSystem(num_threads),
+      stop_(false),
+      runnable_(nullptr),
+      num_total_tasks_(0),
+      next_task_(0),
+      num_finished_(0) {
+    for (int t = 0; t < num_threads; t++) {
+        threads_.emplace_back(&TaskSystemParallelThreadPoolSleeping::workerLoop, this);
+    }
 }
 
 TaskSystemParallelThreadPoolSleeping::~TaskSystemParallelThreadPoolSleeping() {
-    //
-    // TODO: CS149 student implementations may decide to perform cleanup
-    // operations (such as thread pool shutdown construction) here.
-    // Implementations are free to add new class member variables
-    // (requiring changes to tasksys.h).
-    //
+    {
+        // Set under the lock so that no worker can test the wait predicate,
+        // miss this write, and then sleep through the notification.
+        std::lock_guard<std::mutex> lock(mutex_);
+        stop_ = true;
+    }
+    work_available_.notify_all();
+    for (std::thread& thread : threads_) {
+        thread.join();
+    }
+}
+
+void TaskSystemParallelThreadPoolSleeping::workerLoop() {
+    std::unique_lock<std::mutex> lock(mutex_);
+    while (true) {
+        work_available_.wait(lock, [this] {
+            return stop_ || next_task_ < num_total_tasks_;
+        });
+        if (stop_) {
+            return;
+        }
+        int task_id = next_task_++;
+        IRunnable* runnable = runnable_;
+        int num_total_tasks = num_total_tasks_;
+        lock.unlock();
+
+        runnable->runTask(task_id, num_total_tasks);
+
+        lock.lock();
+        if (++num_finished_ == num_total_tasks_) {
+            batch_done_.notify_one();
+        }
+    }
 }
 
 void TaskSystemParallelThreadPoolSleeping::run(IRunnable* runnable, int num_total_tasks) {
-
-
-    //
-    // TODO: CS149 students will modify the implementation of this
-    // method in Parts A and B.  The implementation provided below runs all
-    // tasks sequentially on the calling thread.
-    //
-
-    for (int i = 0; i < num_total_tasks; i++) {
-        runnable->runTask(i, num_total_tasks);
-    }
+    std::unique_lock<std::mutex> lock(mutex_);
+    runnable_ = runnable;
+    num_total_tasks_ = num_total_tasks;
+    next_task_ = 0;
+    num_finished_ = 0;
+    work_available_.notify_all();
+    batch_done_.wait(lock, [this] { return num_finished_ == num_total_tasks_; });
 }
 
 TaskID TaskSystemParallelThreadPoolSleeping::runAsyncWithDeps(IRunnable* runnable, int num_total_tasks,

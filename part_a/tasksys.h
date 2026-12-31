@@ -4,6 +4,7 @@
 #include "itasksys.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -87,6 +88,20 @@ class TaskSystemParallelThreadPoolSleeping: public ITaskSystem {
         TaskID runAsyncWithDeps(IRunnable* runnable, int num_total_tasks,
                                 const std::vector<TaskID>& deps);
         void sync();
+    private:
+        void workerLoop();
+
+        std::vector<std::thread> threads_;
+
+        // All fields below are guarded by mutex_.
+        std::mutex mutex_;
+        std::condition_variable work_available_;  // workers wait here
+        std::condition_variable batch_done_;      // run() waits here
+        bool stop_;
+        IRunnable* runnable_;
+        int num_total_tasks_;
+        int next_task_;
+        int num_finished_;
 };
 
 #endif
