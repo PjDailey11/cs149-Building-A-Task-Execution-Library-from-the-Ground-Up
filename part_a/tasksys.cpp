@@ -1,5 +1,7 @@
 #include "tasksys.h"
 
+#include <atomic>
+
 
 IRunnable::~IRunnable() {}
 
@@ -48,28 +50,29 @@ const char* TaskSystemParallelSpawn::name() {
     return "Parallel + Always Spawn";
 }
 
-TaskSystemParallelSpawn::TaskSystemParallelSpawn(int num_threads): ITaskSystem(num_threads) {
-    //
-    // TODO: CS149 student implementations may decide to perform setup
-    // operations (such as thread pool construction) here.
-    // Implementations are free to add new class member variables
-    // (requiring changes to tasksys.h).
-    //
-}
+TaskSystemParallelSpawn::TaskSystemParallelSpawn(int num_threads)
+    : ITaskSystem(num_threads), num_threads_(num_threads) {}
 
 TaskSystemParallelSpawn::~TaskSystemParallelSpawn() {}
 
 void TaskSystemParallelSpawn::run(IRunnable* runnable, int num_total_tasks) {
+    // Dynamic assignment: each thread claims the next unclaimed task id, so
+    // uneven tasks do not leave some threads idle while others are still busy.
+    std::atomic<int> next_task(0);
+    auto work = [&]() {
+        for (int i = next_task++; i < num_total_tasks; i = next_task++) {
+            runnable->runTask(i, num_total_tasks);
+        }
+    };
 
-
-    //
-    // TODO: CS149 students will modify the implementation of this
-    // method in Part A.  The implementation provided below runs all
-    // tasks sequentially on the calling thread.
-    //
-
-    for (int i = 0; i < num_total_tasks; i++) {
-        runnable->runTask(i, num_total_tasks);
+    // The calling thread is one of the num_threads_ workers.
+    std::vector<std::thread> threads;
+    for (int t = 1; t < num_threads_ && t < num_total_tasks; t++) {
+        threads.emplace_back(work);
+    }
+    work();
+    for (std::thread& thread : threads) {
+        thread.join();
     }
 }
 
