@@ -3,7 +3,10 @@
 
 #include "itasksys.h"
 
+#include <atomic>
+#include <mutex>
 #include <thread>
+#include <vector>
 
 /*
  * TaskSystemSerial: This class is the student's implementation of a
@@ -55,6 +58,18 @@ class TaskSystemParallelThreadPoolSpinning: public ITaskSystem {
         TaskID runAsyncWithDeps(IRunnable* runnable, int num_total_tasks,
                                 const std::vector<TaskID>& deps);
         void sync();
+    private:
+        void workerLoop();
+
+        std::vector<std::thread> threads_;
+        std::atomic<bool> stop_;
+
+        // Current bulk launch. All fields below are guarded by mutex_.
+        std::mutex mutex_;
+        IRunnable* runnable_;
+        int num_total_tasks_;
+        int next_task_;
+        int num_finished_;
 };
 
 /*
