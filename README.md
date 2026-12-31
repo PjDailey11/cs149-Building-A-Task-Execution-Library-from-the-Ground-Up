@@ -1,3 +1,29 @@
+# Task execution library (CS149 Assignment 2)
+
+A C++11 library that runs bulk task launches on a multi-core CPU, including
+launches that depend on each other. Built on the Stanford CS149 starter code; the
+task system implementations, the `uneven_fan_in` test and the files in `docs/`
+were added here.
+
+- `part_a/`: spawn-per-launch, spinning pool and sleeping pool
+- `part_b/`: dependency-aware scheduling with `runAsyncWithDeps()` and `sync()`
+- [Design](docs/DESIGN.md), [performance](docs/PERFORMANCE.md),
+  [review notes](docs/INTERVIEW-NOTES.md)
+
+```bash
+cd part_b
+make
+./runtasks -n 12 uneven_fan_in_async
+python3 ../tests/run_test_harness.py -n 12 -a
+```
+
+All tests pass for correctness. Performance against the reference binaries is
+mixed on the machine used; see [performance](docs/PERFORMANCE.md).
+
+---
+
+The original assignment handout follows.
+
 
 # Assignment 2: Building A Task Execution Library from the Ground Up #
 
