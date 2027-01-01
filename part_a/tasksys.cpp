@@ -31,14 +31,13 @@ void TaskSystemSerial::run(IRunnable* runnable, int num_total_tasks) {
 
 TaskID TaskSystemSerial::runAsyncWithDeps(IRunnable* runnable, int num_total_tasks,
                                           const std::vector<TaskID>& deps) {
-    // You do not need to implement this method.
+    // Part A runs the launch immediately. Every dependency refers to an
+    // earlier launch, which has therefore already completed.
+    run(runnable, num_total_tasks);
     return 0;
 }
 
-void TaskSystemSerial::sync() {
-    // You do not need to implement this method.
-    return;
-}
+void TaskSystemSerial::sync() {}
 
 /*
  * ================================================================
@@ -78,14 +77,13 @@ void TaskSystemParallelSpawn::run(IRunnable* runnable, int num_total_tasks) {
 
 TaskID TaskSystemParallelSpawn::runAsyncWithDeps(IRunnable* runnable, int num_total_tasks,
                                                  const std::vector<TaskID>& deps) {
-    // You do not need to implement this method.
+    // Part A runs the launch immediately. Every dependency refers to an
+    // earlier launch, which has therefore already completed.
+    run(runnable, num_total_tasks);
     return 0;
 }
 
-void TaskSystemParallelSpawn::sync() {
-    // You do not need to implement this method.
-    return;
-}
+void TaskSystemParallelSpawn::sync() {}
 
 /*
  * ================================================================
@@ -160,14 +158,13 @@ void TaskSystemParallelThreadPoolSpinning::run(IRunnable* runnable, int num_tota
 
 TaskID TaskSystemParallelThreadPoolSpinning::runAsyncWithDeps(IRunnable* runnable, int num_total_tasks,
                                                               const std::vector<TaskID>& deps) {
-    // You do not need to implement this method.
+    // Part A runs the launch immediately. Every dependency refers to an
+    // earlier launch, which has therefore already completed.
+    run(runnable, num_total_tasks);
     return 0;
 }
 
-void TaskSystemParallelThreadPoolSpinning::sync() {
-    // You do not need to implement this method.
-    return;
-}
+void TaskSystemParallelThreadPoolSpinning::sync() {}
 
 /*
  * ================================================================
@@ -238,21 +235,11 @@ void TaskSystemParallelThreadPoolSleeping::run(IRunnable* runnable, int num_tota
 }
 
 TaskID TaskSystemParallelThreadPoolSleeping::runAsyncWithDeps(IRunnable* runnable, int num_total_tasks,
-                                                    const std::vector<TaskID>& deps) {
-
-
-    //
-    // TODO: CS149 students will implement this method in Part B.
-    //
-
+                                                              const std::vector<TaskID>& deps) {
+    // Part A runs the launch immediately. Every dependency refers to an
+    // earlier launch, which has therefore already completed.
+    run(runnable, num_total_tasks);
     return 0;
 }
 
-void TaskSystemParallelThreadPoolSleeping::sync() {
-
-    //
-    // TODO: CS149 students will modify the implementation of this method in Part B.
-    //
-
-    return;
-}
+void TaskSystemParallelThreadPoolSleeping::sync() {}
